@@ -47,8 +47,8 @@ end
 
 --- How the menu names the tank on the square `there`, seen from the square `here`: what it is,
 --- where it is, and its level; just where it is when it isn't loaded here.
-function LinkMenu.tankLabel(here, there)
-    local tank = Tanks.tankAt(there.x, there.y, there.z)
+function LinkMenu.tankLabel(here, there, tank)
+    tank = tank or Tanks.tankAt(there.x, there.y, there.z)
     local away = LinkMenu.away(here, there)
     if not tank then
         return getText("ContextMenu_EnhancedIrrigation_TankOutOfSight", away)
@@ -88,6 +88,50 @@ function LinkMenu.linkLabel(here, there)
     return getText("ContextMenu_EnhancedIrrigation_PlumbedTo", LinkMenu.tankLabel(here, there))
 end
 
+local function nearer(a, b)
+    return a.distance < b.distance
+end
+
+-- A pump offers tanks and garden lines in the same radius. Order line tiles before grouping them
+-- so each connected line is offered at its nearest tile.
+local function plumbEnds(here, spec)
+    local tanks, lines = {}, spec.lines and {} or nil
+    Links.eachSquareInReach(here, function(square, distance)
+        local tank = Tanks.tankOn(square)
+        if tank then
+            table.insert(tanks, { at = Squares.positionOf(tank), distance = distance, tank = tank })
+        end
+        local line = lines and Lines.lineOn(square)
+        if line then
+            table.insert(lines, { at = Squares.positionOf(line), distance = distance })
+        end
+    end)
+    local ends = {}
+    table.sort(tanks, nearer)
+    for _, entry in ipairs(tanks) do
+        if not (spec.skip and spec.skip(entry.at)) then
+            entry.label = LinkMenu.tankLabel(here, entry.at, entry.tank)
+            table.insert(ends, entry)
+        end
+    end
+    if lines then
+        local seen = {}
+        table.sort(lines, nearer)
+        for _, entry in ipairs(lines) do
+            local at = entry.at
+            if not seen[EnhancedIrrigation.squareKey(at.x, at.y, at.z)] then
+                for _, tile in ipairs(Lines.component(at.x, at.y, at.z)) do
+                    seen[EnhancedIrrigation.squareKey(tile.x, tile.y, tile.z)] = true
+                end
+                entry.label = LinkMenu.lineLabel(here, at)
+                table.insert(ends, entry)
+            end
+        end
+    end
+    table.sort(ends, nearer)
+    return ends
+end
+
 --- A plumbing option at `object` (a tank, a fixture, a unit or a pump): a submenu of the tanks in
 --- reach, and with `spec.lines` the garden lines too, each by its nearest tile, each with a submenu
 --- of the pipe the character carries to lay to it, as Lay Line lists it, greyed out with what the
@@ -105,16 +149,7 @@ function LinkMenu.addPlumbOptions(context, playerNum, character, object, spec)
     end
     local submenu = JobOptions.addSubMenu(context, name)
     local materials = Pipes.materialsCarried(character)
-    local ends = {}
-    for _, entry in ipairs(Links.inReach(object, Tanks.tankAt)) do
-        if not (spec.skip and spec.skip(entry.at)) then
-            table.insert(ends, { at = entry.at, distance = entry.distance, label = LinkMenu.tankLabel(here, entry.at) })
-        end
-    end
-    for _, entry in ipairs(spec.lines and Pumps.linesInReach(object) or {}) do
-        table.insert(ends, { at = entry.at, distance = entry.distance, label = LinkMenu.lineLabel(here, entry.at) })
-    end
-    table.sort(ends, function(p, q) return p.distance < q.distance end)
+    local ends = plumbEnds(here, spec)
     for _, entry in ipairs(ends) do
         local refusal = spec.blocker and spec.blocker(entry.at) or (#materials == 0 and "Tooltip_EnhancedIrrigation_NoPipe") or nil
         if refusal then

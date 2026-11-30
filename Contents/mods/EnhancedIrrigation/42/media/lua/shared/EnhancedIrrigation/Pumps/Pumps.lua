@@ -8,16 +8,11 @@ require "EnhancedIrrigation/Utilities"
 require "EnhancedIrrigation/Sprites"
 local GlobalObjects = require "cf_commonlib/GlobalObjects"
 local Squares = require "cf_commonlib/Squares"
-require "EnhancedIrrigation/Tanks"
-require "EnhancedIrrigation/Links/Links"
-require "EnhancedIrrigation/Lines/Lines"
 require "EnhancedIrrigation/Parts"
 
 EnhancedIrrigation = EnhancedIrrigation or {}
 local Pumps = {}
 EnhancedIrrigation.Pumps = Pumps
-
-local Tanks, Links, Lines = EnhancedIrrigation.Tanks, EnhancedIrrigation.Links, EnhancedIrrigation.Lines
 
 Pumps.SYSTEM_NAME = "enhanced_irrigation_pump"
 
@@ -161,22 +156,6 @@ end
 --- its lift above the pump.
 function Pumps.lifts(spec, tankLevel, pumpZ)
     return tankLevel <= pumpZ + spec.lift
-end
-
---- The garden lines the outlet of `pump` reaches, loaded on this side, nearest first: for each, its
---- nearest tile, { line, at, distance }.
-function Pumps.linesInReach(pump)
-    local found, seen = {}, {}
-    for _, entry in ipairs(Links.inReach(pump, Lines.lineAt)) do
-        local key = EnhancedIrrigation.squareKey(entry.at.x, entry.at.y, entry.at.z)
-        if not seen[key] then
-            for _, tile in ipairs(Lines.component(entry.at.x, entry.at.y, entry.at.z)) do
-                seen[EnhancedIrrigation.squareKey(tile.x, tile.y, tile.z)] = true
-            end
-            table.insert(found, { line = entry.found, at = entry.at, distance = entry.distance })
-        end
-    end
-    return found
 end
 
 --- The litres an hour a pump lifting by `spec` (a row of ENTITIES or PARTS) moves with water.
