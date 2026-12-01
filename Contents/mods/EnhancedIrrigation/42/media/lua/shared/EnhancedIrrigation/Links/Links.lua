@@ -175,28 +175,23 @@ function Links.find(p, q)
     return nil
 end
 
---- What `find(x, y, z)` finds within plumbing reach of `object`, loaded on this side, linked to it
---- or not, nearest first, each { found, at, distance }.
-function Links.inReach(object, find)
-    local here = Squares.positionOf(object)
-    local found = {}
+--- Visits each loaded square within plumbing reach of `here`, excluding `here` itself.
+function Links.eachSquareInReach(here, visit)
+    local cell, at = getCell(), {}
     local storeys = math.floor(Links.MAX_TILES / Links.TILES_PER_STOREY)
     for dz = -storeys, storeys do
         local across = Links.MAX_TILES - Links.TILES_PER_STOREY * math.abs(dz)
         for dx = -across, across do
             for dy = -across, across do
-                local at = { x = here.x + dx, y = here.y + dy, z = here.z + dz }
-                if not Squares.samePosition(at, here) and Links.distance(here, at) <= Links.MAX_TILES then
-                    local other = find(at.x, at.y, at.z)
-                    if other then
-                        table.insert(found, { found = other, at = at, distance = Links.distance(here, at) })
-                    end
+                at.x, at.y, at.z = here.x + dx, here.y + dy, here.z + dz
+                local distance = Links.distance(here, at)
+                if distance > 0 and distance <= Links.MAX_TILES then
+                    local square = cell:getGridSquare(at.x, at.y, at.z)
+                    if square then visit(square, distance) end
                 end
             end
         end
     end
-    table.sort(found, function(p, q) return p.distance < q.distance end)
-    return found
 end
 
 return Links
